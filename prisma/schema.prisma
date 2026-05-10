@@ -1,0 +1,237 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Society {
+  id        String   @id @default(uuid())
+  name      String
+  address   String?
+  city      String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  blocks       Block[]
+  flatAccounts FlatAccount[]
+
+  @@map("societies")
+}
+
+model Block {
+  id        String   @id @default(uuid())
+  name      String
+  societyId String   @map("society_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  society      Society       @relation(fields: [societyId], references: [id], onDelete: Cascade)
+  flatAccounts FlatAccount[]
+
+  @@unique([societyId, name])
+  @@map("blocks")
+}
+
+model FlatAccount {
+  id         String   @id @default(uuid())
+  email      String   @unique
+  password   String
+  flatNumber String   @map("flat_number")
+  phone      String?
+  bio        String?
+  interests  String?  // comma-separated interests
+  avatarUrl  String?  @map("avatar_url")
+  societyId  String   @map("society_id")
+  blockId    String   @map("block_id")
+  status     String   @default("pending") // pending, approved, blocked
+  role       String   @default("user")    // user, admin
+  emailVerified Boolean @default(false) @map("email_verified")
+  mustChangePassword Boolean @default(false) @map("must_change_password")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  society Society        @relation(fields: [societyId], references: [id])
+  block   Block          @relation(fields: [blockId], references: [id])
+  members FamilyMember[]
+  books   Book[]
+  notifications      Notification[]
+  complaints         Complaint[]
+  emailVerifications EmailVerification[]
+
+  @@unique([societyId, blockId, flatNumber])
+  @@map("flat_accounts")
+}
+
+model FamilyMember {
+  id            String   @id @default(uuid())
+  name          String
+  role          String   // primary, spouse, child
+  age           Int?
+  avatarColor   String   @default("#3B82F6") @map("avatar_color")
+  isActive      Boolean  @default(true) @map("is_active")
+  flatAccountId String   @map("flat_account_id")
+  points        Int      @default(0)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  flatAccount     FlatAccount      @relation(fields: [flatAccountId], references: [id], onDelete: Cascade)
+  borrowRequests  BorrowRequest[]  @relation("borrower")
+  pointsHistory   PointsHistory[]
+  bookReviews     BookReview[]
+  badges          MemberBadge[]
+  notifications   Notification[]
+  waitlist        Waitlist[]
+
+  @@map("family_members")
+}
+
+model Book {
+  id            String   @id @default(uuid())
+  title         String
+  author        String
+  isbn          String?
+  category      String
+  condition     String   @default("good") // new, good, fair, poor
+  coverUrl      String?  @map("cover_url")
+  openLibraryRating Float? @map("open_library_rating")
+  description   String?
+  isAvailable   Boolean  @default(true) @map("is_available")
+  flatAccountId String   @map("flat_account_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  flatAccount    FlatAccount     @relation(fields: [flatAccountId], references: [id], onDelete: Cascade)
+  borrowRequests BorrowRequest[]
+  reviews        BookReview[]
+  waitlist       Waitlist[]
+
+  @@map("books")
+}
+
+model BorrowRequest {
+  id              String    @id @default(uuid())
+  bookId          String    @map("book_id")
+  borrowerMemberId String   @map("borrower_member_id")
+  status          String    @default("pending") // pending, approved, rejected, returned, overdue
+  borrowDuration  Int       @default(7) @map("borrow_duration") // days
+  borrowedAt      DateTime? @map("borrowed_at")
+  dueDate         DateTime? @map("due_date")
+  returnedAt      DateTime? @map("returned_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  book     Book         @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  borrower FamilyMember @relation("borrower", fields: [borrowerMemberId], references: [id])
+
+  @@map("borrow_requests")
+}
+
+model PointsHistory {
+  id        String   @id @default(uuid())
+  memberId  String   @map("member_id")
+  points    Int
+  action    String   // early_return, on_time_return, late_return, list_book, first_book, lend_book, review, milestone
+  details   String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  member FamilyMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@map("points_history")
+}
+
+model BookReview {
+  id        String   @id @default(uuid())
+  bookId    String   @map("book_id")
+  memberId  String   @map("member_id")
+  rating    Int      // 1-5
+  comment   String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  book   Book         @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  member FamilyMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, memberId])
+  @@map("book_reviews")
+}
+
+model MemberBadge {
+  id        String   @id @default(uuid())
+  memberId  String   @map("member_id")
+  badgeType String   @map("badge_type") // bookworm, speed_reader, generous_lender, etc.
+  earnedAt  DateTime @default(now()) @map("earned_at")
+
+  member FamilyMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, badgeType])
+  @@map("member_badges")
+}
+
+model Notification {
+  id            String   @id @default(uuid())
+  flatAccountId String   @map("flat_account_id")
+  memberId      String?  @map("member_id")
+  type          String   // borrow_request, request_approved, request_rejected, return_reminder, overdue, points_earned
+  title         String
+  message       String
+  isRead        Boolean  @default(false) @map("is_read")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  flatAccount FlatAccount   @relation(fields: [flatAccountId], references: [id], onDelete: Cascade)
+  member      FamilyMember? @relation(fields: [memberId], references: [id])
+
+  @@map("notifications")
+}
+
+model Complaint {
+  id            String   @id @default(uuid())
+  flatAccountId String   @map("flat_account_id")
+  subject       String
+  status        String   @default("open") // open, in_progress, resolved, closed
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  flatAccount FlatAccount        @relation(fields: [flatAccountId], references: [id], onDelete: Cascade)
+  messages    ComplaintMessage[]
+
+  @@map("complaints")
+}
+
+model ComplaintMessage {
+  id          String   @id @default(uuid())
+  complaintId String   @map("complaint_id")
+  senderType  String   // user, admin
+  message     String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  complaint Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+
+  @@map("complaint_messages")
+}
+
+model EmailVerification {
+  id            String   @id @default(uuid())
+  token         String   @unique
+  flatAccountId String   @map("flat_account_id")
+  expiresAt     DateTime @map("expires_at")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  flatAccount FlatAccount @relation(fields: [flatAccountId], references: [id], onDelete: Cascade)
+
+  @@map("email_verifications")
+}
+
+model Waitlist {
+  id        String   @id @default(uuid())
+  bookId    String   @map("book_id")
+  memberId  String   @map("member_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  book   Book         @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  member FamilyMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, memberId])
+  @@map("waitlist")
+}

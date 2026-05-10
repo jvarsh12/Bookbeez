@@ -1,0 +1,8 @@
+.env
+.env.local
+.env.production
+deploy/.env.production
+node_modules/
+.next/
+public/uploads/
+*.new
